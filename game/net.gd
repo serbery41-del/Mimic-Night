@@ -65,10 +65,12 @@ func began_hosting(peer: MultiplayerPeer) -> void:
 	multiplayer.multiplayer_peer = peer
 	hosting = true
 	Lib.on_sound = _sound
+	sync_voice()
 
 func began_joining(peer: MultiplayerPeer) -> void:
 	multiplayer.multiplayer_peer = peer
 	joined = true
+	sync_voice()
 
 func join(address: String) -> bool:
 	close()
@@ -396,6 +398,44 @@ func start_night(night: int, _slot: int) -> void:
 	ui.start_night(night, true)
 	set_skin_.rpc_id(1, ui.settings.skin)
 	night_ready.rpc_id(1)
+
+# ------------------------------------------------------------------ proximity voice
+# your mic as little chunks, sent to the other players; their distance to you
+# decides how loud you are (AudioStreamPlayer3D does the maths)
+func sync_voice() -> void:
+	if (hosting or joined) and ui and is_instance_valid(ui.mic) and ui.mic.active:
+		ui.mic.voice_sink = send_voice
+	else:
+		ui.mic.voice_sink = Callable()
+
+func send_voice(data: PackedByteArray) -> void:
+	if hosting:
+		for id in friends:
+			if friends[id].ready:
+				voice_from.rpc_id(id, 1, data)
+	elif joined:
+		voice.rpc_id(1, data)
+
+@rpc("any_peer", "unreliable_ordered")
+func voice(data: PackedByteArray) -> void:
+	var g = ui.game
+	var p = body_of(multiplayer.get_remote_sender_id()) if hosting else null
+	if not p or not g:
+		return
+	p.hear(data)
+	for q in g.partners:
+		if q == p:
+			continue
+		var f = friends.get(q.peer_id)
+		if f and f.ready:
+			voice_from.rpc_id(q.peer_id, p.slot, data)
+
+@rpc("authority", "unreliable_ordered")
+func voice_from(slot: int, data: PackedByteArray) -> void:
+	var g = ui.game
+	if not g or g.over:
+		return
+	other_body(g, slot).hear(data)
 
 # the body you see for another player
 func other_body(g, slot: int):

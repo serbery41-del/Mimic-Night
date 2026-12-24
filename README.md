@@ -84,9 +84,11 @@ A blue arrow points to where to go next (can be turned off in Settings).
 Sanity wears down over the night: low sanity and you'll start seeing things.
 Step outside, or buy food and drinks at the store across the road.
 
-**Microphone:** the game asks on first start. It only measures loudness —
-nothing is recorded, saved or sent anywhere. Saying no is fine; it will only
-hear your footsteps. You can change your mind in Settings.
+**Microphone:** the game asks on first start. Nothing is recorded or saved.
+Playing alone it only measures how loud you are (The Listener reacts to it).
+In co-op with the mic on, the other players hear your voice — the closer
+you are, the louder it is. Saying no is fine; it will only hear your
+footsteps. You can change your mind in Settings.
 
 ## Co-op (1–4 players)
 

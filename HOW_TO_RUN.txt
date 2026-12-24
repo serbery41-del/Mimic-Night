@@ -28,9 +28,10 @@ CONTROLS
   Truck: W gas, S brake/reverse, A/D steer, E get out
 
 MICROPHONE
-  The game asks on first start. It only measures loudness, for The Listener.
-  Nothing is recorded, saved or sent. You can change it in Settings.
-  Saying no is fine: it still hears your footsteps.
+  The game asks on first start. Nothing is recorded or saved.
+  Alone, it only measures loudness (for The Listener).
+  In co-op with the mic on, other players hear your voice by distance.
+  You can change it in Settings. Saying no is fine: it still hears footsteps.
 
 CO-OP (up to 4 players: 1 host + 3 friends)
   Everyone needs the same version of the game. Keep all the files from the
