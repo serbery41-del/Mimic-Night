@@ -32,7 +32,8 @@ jobs:
           chmod +x "$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
           ln -sf "$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$RUNNER_TEMP/godot/godot"
           echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
-          godot --version
+          # GITHUB_PATH only affects later steps, so call the binary directly here.
+          "$RUNNER_TEMP/godot/godot" --version
 
       - name: Import the project
         run: timeout 600 godot --headless --path game --import
@@ -163,6 +164,18 @@ jobs:
             tail -n 15 "/tmp/test-info-$t.log" || true
           done
 
+      # Surfaces the tails of test logs as check annotations (visible via the
+      # GitHub API), so failures are diagnosable without downloading raw logs.
+      - name: Report failure tails as annotations
+        if: failure()
+        run: |
+          for f in /tmp/test-*.log /tmp/fake-*.log /tmp/mns-result-*.txt; do
+            [ -f "$f" ] || continue
+            msg=$(tail -n 30 "$f" | tr -d '\r' | sed 's/%/%25/g' | tr '\n' '|')
+            echo "::error title=$f::$msg"
+          done
+          ls -la /tmp/mns-install-good /tmp/mns-install-bad 2>/dev/null || true
+
   release:
     name: Build & publish release
     needs: test
@@ -187,7 +200,7 @@ jobs:
           mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable" /tmp/tpl
           unzip -q /tmp/templates.tpz -d /tmp/tpl
           cp -r /tmp/tpl/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
-          godot --version
+          "$RUNNER_TEMP/godot/godot" --version
 
       - name: Fetch Steam libraries (not committed - see script)
         run: ./tools/fetch_steam_libs.sh
