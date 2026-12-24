@@ -7,7 +7,7 @@ var active := false
 var capture: AudioEffectCapture
 var source: AudioStreamPlayer
 var voice_sink: Callable        # co-op: gets mono 16-bit @22050 chunks to send on
-var voice_acc := PackedVector3Array()
+var voice_acc := PackedVector2Array()
 var voice_peak := 0.0
 var cap_rate := 0.0
 
@@ -57,7 +57,7 @@ func _process(delta: float) -> void:
 				voice_peak = maxf(voice_peak, maxf(absf(fr.x), absf(fr.y)))
 			var cap: int = int(cap_rate * 0.3)
 			if voice_acc.size() > cap:
-				var keep := PackedVector3Array()
+				var keep := PackedVector2Array()
 				for k in range(voice_acc.size() - cap / 3, voice_acc.size()):
 					keep.append(voice_acc[k])
 				voice_acc = keep
@@ -72,7 +72,7 @@ func _emit_voice() -> void:
 		return
 	var peak := voice_peak
 	voice_peak = 0.0
-	var rest := PackedVector3Array()
+	var rest := PackedVector2Array()
 	for k in range(want, voice_acc.size()):
 		rest.append(voice_acc[k])
 	if peak < 0.012:
@@ -82,7 +82,7 @@ func _emit_voice() -> void:
 	var data := PackedByteArray()
 	var i := 0.0
 	while int(i) < want:
-		var fr: Vector3 = voice_acc[int(i)]
+		var fr: Vector2 = voice_acc[int(i)]
 		var v := int(clampf((fr.x + fr.y) * 0.5, -1.0, 1.0) * 32767.0)
 		if v < 0:
 			v += 65536
