@@ -267,6 +267,18 @@ jobs:
           (cd dist && sha256sum MimicNightShift-*.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
           ls -lh dist/
 
+      - name: Push zips to build-artifacts branch (Drive pickup)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b build-artifacts
+          mkdir -p zips && cp dist/MimicNightShift-*.zip zips/
+          git add zips
+          git commit -m "Built game zips"
+          git push -f origin build-artifacts
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
