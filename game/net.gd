@@ -579,7 +579,10 @@ func event(what: String, args: Array) -> void:
 			g.play_film("ending", func(): g.player.frozen = true)
 		"banner": ui.banner(args[0], args[1])
 		"flash": ui.flash(args[0])
-		"say": ui.say(args[0], args[1], others.get(args[2]))
+		"say":
+			if not others.has(args[2]):
+				other_body(g, args[2])
+			ui.say(args[0], args[1], others.get(args[2]))
 		"scare":
 			ui.close_panels()
 			g.player.frozen = true
