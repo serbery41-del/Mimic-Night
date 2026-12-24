@@ -304,7 +304,7 @@ func pulse(near: float) -> void:
 func mic_level() -> float:
 	if fake_mic >= 0.0:
 		return fake_mic
-	return mic.level if settings.mic == 1 else 0.0
+	return mic.level if settings.mic == 1 and mic else 0.0
 
 func coop() -> bool:
 	return net.joined or (net.hosting and not net.friends.is_empty())

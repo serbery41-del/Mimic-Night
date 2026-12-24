@@ -403,7 +403,9 @@ func start_night(night: int, _slot: int) -> void:
 # your mic as little chunks, sent to the other players; their distance to you
 # decides how loud you are (AudioStreamPlayer3D does the maths)
 func sync_voice() -> void:
-	if (hosting or joined) and ui and is_instance_valid(ui.mic) and ui.mic.active:
+	if not ui or not is_instance_valid(ui.mic):
+		return
+	if (hosting or joined) and ui.mic.active:
 		ui.mic.voice_sink = send_voice
 	else:
 		ui.mic.voice_sink = Callable()
