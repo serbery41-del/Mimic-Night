@@ -17,6 +17,7 @@ extends SceneTree
 var m
 var fails := 0
 var lines: Array = []
+var result_store := ""
 
 
 func _initialize() -> void:
@@ -32,6 +33,10 @@ func check(name: String, ok: bool) -> void:
 	lines.append(("PASS  " if ok else "FAIL  ") + name)
 	if not ok:
 		fails += 1
+	# Write the result file after every check, so partial progress survives
+	# even if a later step hangs or the process is killed.
+	if result_store != "":
+		write_file(result_store, "\n".join(lines) + "\n")
 
 
 func write_file(path: String, text: String) -> void:
@@ -45,7 +50,7 @@ func write_file(path: String, text: String) -> void:
 func read_file(path: String) -> String:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		return "\x00missing\x00"
+		return "<missing>"
 	return f.get_as_text()
 
 
@@ -81,6 +86,9 @@ func run() -> void:
 	if install == "":
 		install = "/tmp/mns-update-test/install"
 	var result_path := OS.get_environment("UPDATE_TEST_RESULT")
+	result_store = result_path
+	if result_path != "":
+		write_file(result_path, "update_test starting mode=%s port=%d install=%s\n" % [mode, port, install])
 
 	m = load("res://main.tscn").instantiate()
 	root.add_child(m)
@@ -124,6 +132,11 @@ func run() -> void:
 		if up.state == "ready" or up.state == "failed":
 			break
 		await secs(0.1)
+	var diag := "DIAG state=%s last_error=%s found=%s busy=%s" % [up.state, up.last_error, str(up.found_info), str(up._busy)]
+	print(diag)
+	lines.append(diag)
+	if result_store != "":
+		write_file(result_store, "\n".join(lines) + "\n")
 
 	var save_after := sha256_of(save_path)
 	check("save.cfg unchanged by update attempt", save_after == save_before and save_after != "")
