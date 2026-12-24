@@ -8,7 +8,7 @@ static func world(root: Node, line_range: float) -> void:
 			continue
 		if n is OmniLight3D:
 			n.distance_fade_enabled = true
-			n.distance_fade_begin = 38.0
+			n.distance_fade_begin = 30.0
 			n.distance_fade_length = 10.0
 			continue
 		if not n is MeshInstance3D or not n.mesh:
@@ -21,9 +21,9 @@ static func world(root: Node, line_range: float) -> void:
 			continue
 		var size: float = (n.mesh.get_aabb().size * n.global_basis.get_scale()).length()
 		if size < 0.6:
-			n.visibility_range_end = 24.0
+			n.visibility_range_end = 20.0
 		elif size < 1.6:
-			n.visibility_range_end = 45.0
+			n.visibility_range_end = 36.0
 		if size < 0.9:
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

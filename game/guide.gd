@@ -131,15 +131,16 @@ func _process(delta: float) -> void:
 	ahead = ahead.normalized()
 	var dir: Vector3 = next - p.position
 	dir.y = 0.0
-	arrow.visible = far > 2.2
-	words.visible = p.current_use == null      # never over the E prompt
+	var close_enough: bool = far < 30.0
+	arrow.visible = close_enough and far > 2.2
+	words.visible = close_enough and p.current_use == null      # never over the E prompt
 	if p.current_use != null:
 		arrow.visible = false
-	mark.visible = true
+	mark.visible = close_enough
 	arrow.position = p.position + ahead * 2.4 + Vector3(0, 0.35, 0)
 	if arrow.visible and dir.length() > 0.05:
 		arrow.rotation.y = atan2(-dir.x, -dir.z)
 	words.position = arrow.position + Vector3(0, 0.2, 0)
 	words.text = "%s  -  %d m" % [g.guide_data[1], int(far)] if far > 2.2 else g.guide_data[1]
 	mark.position = Vector3(at.x, minf(at.y + 1.1, 2.9) + sin(t * 4.0) * 0.1, at.z)
-	mark.visible = far > 1.6
+	mark.visible = close_enough and far > 1.6

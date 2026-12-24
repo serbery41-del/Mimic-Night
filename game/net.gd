@@ -227,15 +227,28 @@ func _physics_process(delta: float) -> void:
 	clock = 0.0
 	var g = ui.game
 	var h = g.host
+	var world_state: Array = []
+	var collected := false
 	for p in g.partners:
 		var f = friends.get(p.peer_id)
 		if not f or not f.ready:
 			continue
+		if not collected:
+			collect(g, 0, world_state)
+			collected = true
 		var sent: Dictionary = f.sent
 		var creates: Array = []
 		var updates: Array = []
 		var seen := {}
-		walk(g, 0, sent, seen, creates, updates)
+		for e in world_state:
+			var id: int = e[0]
+			seen[id] = true
+			var state: Array = e[3]
+			if not sent.has(id):
+				creates.append([id, e[1], e[2], state[0], state[1]])
+			elif not same_state(sent[id], state):
+				updates.append([id, state[0], state[1]])
+				sent[id] = state
 		var gone: Array = sent.keys().filter(func(id): return not seen.has(id))
 		for id in gone:
 			sent.erase(id)
@@ -253,7 +266,7 @@ func _physics_process(delta: float) -> void:
 			"prompt": p.prompt, "tool": p.tool, "held": p.held, "flares": g.flares, "sauce": g.sauce, "power": g.power, "whip": g.whip_owned, "sanity": p.sanity, "guide": Guide.target(g, p),
 			"others": bodies, "near": near, "listener": g.has_monster("listener")})
 
-func walk(node: Node, parent_id: int, sent: Dictionary, seen: Dictionary, creates: Array, updates: Array) -> void:
+func collect(node: Node, parent_id: int, out: Array) -> void:
 	for c in node.get_children():
 		if not c is Node3D or c.has_meta("static") or c is CollisionObject3D or c is SpotLight3D or c is AudioStreamPlayer3D or c.name == "Rig" or c.is_queued_for_deletion():
 			continue
@@ -270,23 +283,29 @@ func walk(node: Node, parent_id: int, sent: Dictionary, seen: Dictionary, create
 			c.set_meta("nid", next_id)
 			next_id += 1
 		var id: int = c.get_meta("nid")
-		seen[id] = true
-		var state := [c.transform, c.visible]
-		if not sent.has(id):
-			creates.append([id, parent_id, mk, c.transform, c.visible])
-		elif sent[id] != state:
-			updates.append([id, c.transform, c.visible])
-		sent[id] = state
+		out.append([id, parent_id, mk, [c.transform, c.visible]])
 		if mk[0] != "person":
-			walk(c, id, sent, seen, creates, updates)
+			collect(c, id, out)
+
+# sub-2mm moves and sub-degree turns are not worth a packet (kills sync jitter)
+func same_state(a: Array, b: Array) -> bool:
+	if a[1] != b[1]:
+		return false
+	var ta: Transform3D = a[0]
+	var tb: Transform3D = b[0]
+	if ta.origin.distance_squared_to(tb.origin) > 0.000004:
+		return false
+	if absf(ta.basis.x.length() - tb.basis.x.length()) > 0.002 or absf(ta.basis.y.length() - tb.basis.y.length()) > 0.002 or absf(ta.basis.z.length() - tb.basis.z.length()) > 0.002:
+		return false
+	return ta.basis.x.normalized().dot(tb.basis.x.normalized()) > 0.9995 and ta.basis.y.normalized().dot(tb.basis.y.normalized()) > 0.9995 and ta.basis.z.normalized().dot(tb.basis.z.normalized()) > 0.9995
 
 @rpc("any_peer", "unreliable_ordered")
 func client_state(pos: Vector3, yaw: float, pitch: float, holding: bool, motion: float, mic: float, low := false) -> void:
 	var p = body_of(multiplayer.get_remote_sender_id()) if hosting else null
 	if not p:
 		return
-	p.position = p.position.lerp(pos, 0.6) if p.position.distance_to(pos) < 4.0 else pos
-	p.rotation.y = yaw
+	p.position = p.position.lerp(pos, 0.5) if p.position.distance_to(pos) < 4.0 else pos
+	p.rotation.y = lerp_angle(p.rotation.y, yaw, 0.5)
 	p.head.rotation.x = clampf(pitch, -1.4, 1.4)
 	p.crouch(low)
 	p.holding = holding
@@ -312,9 +331,15 @@ func client_action(what: String, arg = null) -> void:
 # runs with g.player swapped to the friend
 func do_action(g, p, what: String, arg) -> void:
 	match what:
-		"use": g.press_use()
-		"click": g.click()
-		"drop": g.drop_item()
+		"use":
+			p.frozen = false
+			g.press_use()
+		"click":
+			p.frozen = false
+			g.click()
+		"drop":
+			p.frozen = false
+			g.drop_item()
 		"offer":
 			if arg is Array and arg.size() == 2 and arg[0] is String and arg[1] is int:
 				var says := Store.offer(g, arg[0], arg[1])
@@ -437,6 +462,8 @@ func world(creates: Array, updates: Array, gone: Array) -> void:
 		nodes.erase(id)
 		goals.erase(id)
 
+var send_clock := 0.0
+
 # runs every physics frame on the friend's computer
 func puppet_tick(g, delta: float) -> void:
 	var me = g.player
@@ -450,6 +477,10 @@ func puppet_tick(g, delta: float) -> void:
 		return
 	if g.cutscene:
 		return
+	send_clock -= delta
+	if send_clock > 0.0:
+		return
+	send_clock = 1.0 / 20.0
 	var holding: bool = not me.frozen and Input.is_physical_key_pressed(KEY_E)
 	client_state.rpc_id(1, me.position, me.rotation.y, me.head.rotation.x, holding or me.holding, me.motion, ui.mic_level(), me.crouching)
 	me.mic = ui.mic_level()
@@ -483,8 +514,8 @@ func hud(d: Dictionary) -> void:
 		var other = other_body(g, slot)
 		here[slot] = true
 		other.position = other.position.lerp(h[1], 0.5) if not fresh and other.position.distance_to(h[1]) < 4.0 else h[1]
-		other.rotation.y = h[2]
-		other.head.rotation.x = h[3]
+		other.rotation.y = lerp_angle(other.rotation.y, h[2], 0.5) if not fresh else h[2]
+		other.head.rotation.x = lerpf(other.head.rotation.x, h[3], 0.5) if not fresh else h[3]
 		other.torch.visible = h[4]
 		other.visible = not h[7]
 		other.crouch(h[8])

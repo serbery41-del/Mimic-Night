@@ -13,7 +13,7 @@ static func sheathe(g) -> void:
 		g.player.blade.visible = false
 
 static func swing(g) -> void:
-	if not g.sword_out or g.swinging or g.over or g.scaring or g.player.frozen:
+	if not g.sword_out or g.swinging or g.over or g.player.frozen:
 		return
 	var who = g.player
 	who.swinging = true
@@ -40,14 +40,14 @@ static func swing(g) -> void:
 	strike(g)
 
 # is the thing within reach and in front of you?
-static func aimed(g, pos: Vector3, reach := 3.1) -> bool:
+static func aimed(g, pos: Vector3, reach := 3.6) -> bool:
 	var cam: Camera3D = g.player.camera
 	var to := pos - cam.global_position
 	if Vector2(to.x, to.z).length() > reach:
 		return false
 	var flat := Vector3(to.x, 0, to.z).normalized()
 	var fwd := -cam.global_basis.z
-	return Vector3(fwd.x, 0, fwd.z).normalized().dot(flat) > 0.78
+	return Vector3(fwd.x, 0, fwd.z).normalized().dot(flat) > 0.55
 
 static func strike(g) -> void:
 	if g.n6 and g.n6.sworded():
@@ -90,6 +90,14 @@ static func strike(g) -> void:
 		return
 	if g.thief and aimed(g, g.thief.node.position + Vector3(0, 1.0, 0)):
 		g.ui.hint("He's a thief, not a monster. Grab him with E.", 3.0)
+		return
+	# nothing hit: if something is right there but out of reach, say so
+	for m in g.monsters.duplicate():
+		if m.type in ["chaser", "crawler", "long", "listener", "moth"] and aimed(g, m.node.position + Vector3(0, 1.0, 0), 6.5):
+			g.ui.hint("Too far \u2014 get closer.", 2.0)
+			return
+	if c and c.node.visible and aimed(g, c.node.position + Vector3(0, 1.2, 0), 6.5):
+		g.ui.hint("Too far \u2014 get closer.", 2.0)
 
 static func innocent(g, who: Dictionary) -> void:
 	Lib.play(g, "hurt", 4.0)
