@@ -184,7 +184,8 @@ func start_update(info: Dictionary) -> void:
 	if not _resp_ok(sums_resp):
 		_fail("Couldn't fetch the checksum file. Check your connection and try again - your version is unchanged.")
 		return
-	var expected := _sha_for_line(sums_resp[3].get_string_from_utf8(), asset_name)
+	var sums_body: PackedByteArray = sums_resp[3]
+	var expected := _sha_for_line(sums_body.get_string_from_utf8(), asset_name)
 	if expected == "":
 		_fail("The checksum file doesn't list %s. Nothing was changed." % asset_name)
 		return
@@ -277,7 +278,16 @@ func _do_request(url: String, headers: PackedStringArray, download_path: String,
 	if req_err != OK:
 		_req_done = true
 		_req_data = [int(req_err), 0, PackedStringArray(), PackedByteArray()]
+	# Hard overall cap, so a stuck request can never hang the loop forever:
+	# a little longer than the socket timeout, or 10 minutes for downloads.
+	var started := Time.get_ticks_msec()
+	var cap_ms := int(timeout_sec * 1000.0) + 5000 if timeout_sec > 0.0 else 600000
 	while not _req_done:
+		if Time.get_ticks_msec() - started > cap_ms:
+			http.cancel_request()
+			_req_done = true
+			_req_data = [HTTPRequest.RESULT_TIMEOUT, 0, PackedStringArray(), PackedByteArray()]
+			break
 		if report_progress:
 			var total := http.get_body_size()
 			var done_bytes := http.get_downloaded_bytes()

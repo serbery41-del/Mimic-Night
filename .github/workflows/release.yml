@@ -175,6 +175,20 @@ jobs:
             echo "::error title=$f::$msg"
           done
           ls -la /tmp/mns-install-good /tmp/mns-install-bad 2>/dev/null || true
+          # Priority diagnostics LAST (annotations come back newest-first):
+          # updater logs, result files, fake-server log, install folder state.
+          {
+            echo "== test-update-good.log =="; tail -n 60 /tmp/test-update-good.log 2>/dev/null
+            echo "== mns-result-good.txt =="; cat /tmp/mns-result-good.txt 2>/dev/null
+            echo "== fake-good.log =="; tail -n 30 /tmp/fake-good.log 2>/dev/null
+            echo "== test-update-bad.log =="; tail -n 60 /tmp/test-update-bad.log 2>/dev/null
+            echo "== mns-result-bad.txt =="; cat /tmp/mns-result-bad.txt 2>/dev/null
+            echo "== fake-bad.log =="; tail -n 30 /tmp/fake-bad.log 2>/dev/null
+            echo "== install-good =="; ls -laR /tmp/mns-install-good 2>/dev/null
+            echo "== install-good/.mns-update.log =="; cat /tmp/mns-install-good/.mns-update.log 2>/dev/null
+          } > /tmp/priority-diagnostics.txt
+          msg=$(sed 's/%/%25/g; s/\r//g' /tmp/priority-diagnostics.txt | tr '\n' '|')
+          echo "::error title=PRIORITY-DIAGNOSTICS::$msg"
 
   release:
     name: Build & publish release
