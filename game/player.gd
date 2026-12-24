@@ -58,8 +58,10 @@ func hear(data: PackedByteArray) -> void:
 	var frames := PackedVector3Array()
 	frames.resize(data.size() / 2)
 	for i in frames.size():
-		var s := data.decode_s16(i * 2) / 32768.0
-		frames[i] = Vector3(s, s, 0)
+		var v := data[i * 2] | (data[i * 2 + 1] << 8)
+		if v >= 32768:
+			v -= 65536
+		frames[i] = Vector3(v / 32768.0, v / 32768.0, 0)
 	voice_g.push_buffer(frames)
 var sway := Vector2.ZERO
 var hands_home := Vector3(0.38, -0.42, -0.7)

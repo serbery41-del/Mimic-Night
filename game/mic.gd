@@ -52,12 +52,15 @@ func _process(delta: float) -> void:
 			sum += frames[i].x * frames[i].x
 		loud = clampf((sqrt(sum / maxf(frames.size() / 4.0, 1.0)) - 0.012) * 9.0, 0.0, 1.0)
 		if voice_sink.is_valid():
-			voice_acc.append_array(frames)
 			for fr in frames:
+				voice_acc.append(fr)
 				voice_peak = maxf(voice_peak, maxf(absf(fr.x), absf(fr.y)))
 			var cap: int = int(cap_rate * 0.3)
 			if voice_acc.size() > cap:
-				voice_acc = voice_acc.slice(voice_acc.size() - cap / 3)
+				var keep := PackedVector3Array()
+				for k in range(voice_acc.size() - cap / 3, voice_acc.size()):
+					keep.append(voice_acc[k])
+				voice_acc = keep
 	while voice_sink.is_valid() and voice_acc.size() >= int(cap_rate * 0.05):
 		_emit_voice()
 	level = maxf(loud, level - delta * 1.6)
@@ -65,21 +68,26 @@ func _process(delta: float) -> void:
 # 50 ms of voice, mono 16-bit at 22050 Hz; silence is not sent
 func _emit_voice() -> void:
 	var want := int(cap_rate * 0.05)
-	var chunk := voice_acc.slice(0, want)
-	voice_acc = voice_acc.slice(want)
+	if want < 2 or voice_acc.size() < want:
+		return
 	var peak := voice_peak
 	voice_peak = 0.0
-	if peak < 0.012 or want < 2:
+	var rest := PackedVector3Array()
+	for k in range(want, voice_acc.size()):
+		rest.append(voice_acc[k])
+	if peak < 0.012:
+		voice_acc = rest
 		return
 	var step := cap_rate / 22050.0
 	var data := PackedByteArray()
-	data.resize(chunk.size() * 2)
-	var j := 0
 	var i := 0.0
-	while int(i) < chunk.size():
-		var fr: Vector3 = chunk[int(i)]
-		data.encode_s16(j * 2, int(clampf((fr.x + fr.y) * 0.5, -1.0, 1.0) * 32767.0))
-		j += 1
+	while int(i) < want:
+		var fr: Vector3 = voice_acc[int(i)]
+		var v := int(clampf((fr.x + fr.y) * 0.5, -1.0, 1.0) * 32767.0)
+		if v < 0:
+			v += 65536
+		data.append(v & 0xff)
+		data.append((v >> 8) & 0xff)
 		i += step
-	data.resize(j * 2)
+	voice_acc = rest
 	voice_sink.call(data)
