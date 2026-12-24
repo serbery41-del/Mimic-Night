@@ -38,6 +38,29 @@ var holding := false
 var cooldown := 0.0
 var motion := 0.0            # how much noise your feet are making
 var mic := 0.0
+var voice_p: AudioStreamPlayer3D     # co-op proximity voice, created on first chunk
+var voice_g: AudioStreamGenerator
+
+# somebody else's voice; distance decides how loud it is
+func hear(data: PackedByteArray) -> void:
+	if data.size() < 2:
+		return
+	if not voice_p:
+		voice_g = AudioStreamGenerator.new()
+		voice_g.mix_rate = 22050.0
+		voice_p = AudioStreamPlayer3D.new()
+		voice_p.stream = voice_g
+		voice_p.unit_size = 2.0
+		voice_p.max_distance = 30.0
+		voice_p.position = Vector3(0, 1.6, 0)
+		add_child(voice_p)
+		voice_p.play()
+	var frames := PackedVector3Array()
+	frames.resize(data.size() / 2)
+	for i in frames.size():
+		var s := data.decode_s16(i * 2) / 32768.0
+		frames[i] = Vector3(s, s, 0)
+	voice_g.push_buffer(frames)
 var sway := Vector2.ZERO
 var hands_home := Vector3(0.38, -0.42, -0.7)
 var avatar: Node3D

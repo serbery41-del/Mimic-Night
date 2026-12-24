@@ -398,7 +398,7 @@ func ask_mic() -> void:
 	var v := column(p, Vector2(170, 130), 18)
 	text(v, "CAN WE USE YOUR MICROPHONE?", 44, RED)
 	wrapped(v, "Something out there HEARS you. If you allow the mic, The Listener reacts to your real voice.", 24).custom_minimum_size.x = 920
-	wrapped(v, "The game only measures how loud you are. Nothing is recorded, saved or sent anywhere, not even to your co-op friends.", 20, Color8(255, 210, 90)).custom_minimum_size.x = 920
+	wrapped(v, "Nothing is recorded or saved. Playing alone, the game only measures how loud you are. In co-op with the mic on, the other players hear your voice (closer = louder) — and The Listener hears how loud you are too.", 20, Color8(255, 210, 90)).custom_minimum_size.x = 920
 	wrapped(v, "Say no and the game still works: it will only hear your footsteps. You can change this in Settings.", 20).custom_minimum_size.x = 920
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 60)
@@ -939,6 +939,7 @@ func show_settings() -> void:
 			mic.start()
 		else:
 			mic.stop()
+		net.sync_voice()
 		mb.text = "Microphone: " + ("ON" if settings.mic == 1 else "OFF")
 		save())
 	for row in [["Fullscreen", "fullscreen"], ["Softer jump scares", "calm"], ["Camera bob", "bob"], ["Blue guide arrow", "guide"]]:
