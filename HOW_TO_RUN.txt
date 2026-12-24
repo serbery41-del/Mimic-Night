@@ -1,0 +1,89 @@
+MIMIC: NIGHT SHIFT
+
+CachyOS with Proton (Steam):
+  1. Unzip MimicNightShift-Windows.zip.
+  2. Steam > Games > Add a Non-Steam Game > Browse > MimicNightShift.exe
+  3. Right-click it > Properties > Compatibility > force a Proton version.
+  4. Play.
+  If the screen stays black, set the launch option:  PROTON_USE_WINED3D=1 %command%
+
+Native Linux (recommended for a 4 GB CachyOS laptop, lighter than Proton):
+  unzip MimicNightShift-Linux.zip && ./play.sh
+  Close the web browser first; it is usually the biggest memory user.
+
+The game picks Low graphics by itself on machines with under 6 GB of RAM.
+(Settings > Graphics changes it.)
+
+CONTROLS
+  WASD move    SHIFT sprint    CTRL crouch    TAB job list    B book
+  G drop what you hold (walk up and press E to pick it up)
+  BLUE ARROW = where to go next (can be turned off in Settings)
+  SANITY: it wears down. Very low and you see ghosts. Step outside, or buy
+  food and drinks at the store in the market. The whip is sold there too.
+  E use (hold for some jobs)    F flashlight
+  1 sword (or R)   2 camera   3 flare gun   4 hot sauce
+  LEFT CLICK use what you're holding    ESC pause
+  Co-op chat: T, then 1-6
+  Radio tuner: A / D or drag
+  Truck: W gas, S brake/reverse, A/D steer, E get out
+
+MICROPHONE
+  The game asks on first start. It only measures loudness, for The Listener.
+  Nothing is recorded, saved or sent. You can change it in Settings.
+  Saying no is fine: it still hears your footsteps.
+
+CO-OP (up to 4 players: 1 host + 3 friends)
+  Everyone needs the same version of the game. Keep all the files from the
+  zip together in one folder.
+
+  ROOM CODE (any network, uses Steam)
+    Everyone: open Steam and log in, each on your own account.
+    1. Host: CO-OP > HOST WITH CODE. A 5-letter code appears.
+    2. Friends: CO-OP > type the code > JOIN CODE.
+    3. Host starts the night once everyone is in. Late joiners can still join.
+    Steam shows you as playing "Spacewar" (Valve's public test app).
+
+  SAME WI-FI (no Steam)
+    Host: CO-OP > HOST ON WI-FI. Friends: type the host's IP > JOIN IP.
+    Allow UDP port 24567 if a firewall asks (sudo ufw allow 24567/udp).
+
+  Only the host's progress is saved.
+
+HOW TO BEAT THEM (spoilers)
+  The mimic ......... check the ID, use the sword
+  The Long Man ...... stare until he freezes, then photograph him
+  Snack Biter ....... throw hot sauce at the box
+  Pump Crawler ...... hit the red pump shut-off under the canopy
+  The Static ........ tune the office radio until the waves match
+  High Beams ........ blink your flashlight at it three times
+  The Listener ...... stand still, say nothing
+  The Moth .......... fire a flare away from yourself
+  The Lurker ........ don't follow; if you did, light the roof, then sword
+  The Manager ....... clock out, fuel the truck, leave
+
+CREDITS
+  Sound sources are listed in game/sfx/CREDITS.txt (CC0).
+  Engine: Godot 4.5.1 (MIT). Steam add-on: GodotSteam (MIT).
+  Steamworks library (c) Valve.
+
+NEW IN THIS UPDATE
+- Every night is random: the order and number of mimics, drive-thru, blackouts, visitors and a "tonight" rule.
+- Some customers overpay: count their change at the till and hand it over.
+- Customers have moods (in a hurry, grumpy, generous) and tip for good service.
+- Office (door at the back right of the shop): computer with email, paperwork and NightNet.
+- Surprises: ringing phone, stray cat, rush hour, flickering lights, new emails.
+- The market is across the road. You can haggle there, but not too low.
+- New background sound.
+
+BIGGER WORLD UPDATE
+- Much bigger map: lake, campsite, motel, graveyard, radio mast, forest.
+- V = scooter (outside). Shift goes faster.
+- Fish off the dock, find 8 golden owls, warm up at the campfire, check the radio mast.
+- WARDROBE on the main menu: coat, skin, boots, hat, face. All 8 owls unlock gold and a crown.
+- Customers drive in, park, and walk back to their car.
+- If it runs slowly, lower Quality in Settings.
+
+TWO CLERKS + DARK MENU
+- Wardrobe > WHO: pick Raincoat or Survivor.
+- The main menu now shows almost nothing.
+- Smoother animations; less is drawn far away, so it should run faster.

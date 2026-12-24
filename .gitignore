@@ -1,0 +1,39 @@
+# Godot
+.godot/
+game/.godot/
+android/
+
+# Exported builds (made by CI from a version tag; see .github/workflows/release.yml)
+build/
+exports/
+*.exe
+!game/addons/**/*.dll
+
+# Archives and editor leftovers
+*.zip
+*.tpz
+*.tar.xz
+*.bak
+*~
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local-only working folders / staging
+previews/
+google_drive/
+.cache/
+.mimic-night-shift/
+
+# Saves must never be committed (the game keeps them in user://save.cfg)
+save.cfg
+
+# Valve's Steamworks redistributables are NOT committed to this public repo:
+# only the Steamworks SDK agreement lets them ship inside a built game.
+# CI (and local builds) fetch them at build time - see tools/fetch_steam_libs.sh
+game/addons/godotsteam/win64/steam_api64.dll
+game/addons/godotsteam/linux64/libsteam_api.so
+
+__pycache__/
+*.pyc

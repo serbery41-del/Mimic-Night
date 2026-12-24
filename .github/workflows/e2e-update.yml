@@ -1,0 +1,81 @@
+name: E2E real update test
+
+# Manual only. Run this AFTER at least two releases exist (e.g. v1.0.0 and
+# v1.0.1): it installs the older Linux build, creates a save file, then lets
+# that real build update itself to the latest release, and checks that the
+# files swapped and the save survived byte-for-byte.
+
+on:
+  workflow_dispatch:
+    inputs:
+      from_tag:
+        description: "Older release to install first"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Real update ${{ inputs.from_tag }} -> latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download old and new Linux builds
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          mkdir -p /tmp/oldpkg /tmp/newpkg /tmp/install
+          gh release download "${{ inputs.from_tag }}" --pattern "*Linux.zip" --dir /tmp/oldpkg
+          gh release download --pattern "*Linux.zip" --dir /tmp/newpkg
+          unzip -q /tmp/oldpkg/*.zip -d /tmp/install
+          unzip -q /tmp/newpkg/*.zip -d /tmp/newpkg/unzipped
+          chmod +x /tmp/install/MimicNightShift.x86_64
+          ls -lh /tmp/install /tmp/newpkg/unzipped
+          echo "OLD_EXE_SHA=$(sha256sum /tmp/install/MimicNightShift.x86_64 | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "NEW_EXE_SHA=$(sha256sum /tmp/newpkg/unzipped/MimicNightShift.x86_64 | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          test "$OLD_EXE_SHA" != "$NEW_EXE_SHA"
+
+      - name: Create a save file with a marker
+        run: |
+          set -e
+          SAVE_DIR="$HOME/.local/share/godot/app_userdata/Mimic Night Shift"
+          mkdir -p "$SAVE_DIR"
+          printf '[s]\n\nname="E2ETester"\nunlocked=3\n' > "$SAVE_DIR/save.cfg"
+          sha256sum "$SAVE_DIR/save.cfg" | cut -d' ' -f1 > /tmp/save-before.sha
+          cat "$SAVE_DIR/save.cfg"
+
+      - name: Run the old build and let it update itself
+        run: |
+          set +e
+          cd /tmp/install
+          if command -v xvfb-run >/dev/null 2>&1; then
+            MIMIC_NIGHT_SHIFT_AUTOUPDATE_TEST=1 timeout 180 xvfb-run -a ./MimicNightShift.x86_64 --rendering-driver opengl3 > /tmp/e2e-run.log 2>&1
+          else
+            MIMIC_NIGHT_SHIFT_AUTOUPDATE_TEST=1 timeout 180 ./MimicNightShift.x86_64 --headless --rendering-driver opengl3 > /tmp/e2e-run.log 2>&1
+          fi
+          echo "game exit code: $?"
+          cat /tmp/e2e-run.log
+          # The detached helper swaps files once the game process exits.
+          for i in $(seq 1 30); do
+            grep -q "update ok" /tmp/install/.mns-update.log 2>/dev/null && break
+            sleep 2
+          done
+          echo "--- update log ---"; cat /tmp/install/.mns-update.log 2>/dev/null || true
+          ls -la /tmp/install
+
+      - name: Verify new version installed and save survived
+        run: |
+          set -e
+          SAVE_DIR="$HOME/.local/share/godot/app_userdata/Mimic Night Shift"
+          NOW_SHA=$(sha256sum /tmp/install/MimicNightShift.x86_64 | cut -d' ' -f1)
+          echo "old=$OLD_EXE_SHA new=$NEW_EXE_SHA now=$NOW_SHA"
+          test "$NOW_SHA" = "$NEW_EXE_SHA"
+          test "$NOW_SHA" != "$OLD_EXE_SHA"
+          diff /tmp/save-before.sha <(sha256sum "$SAVE_DIR/save.cfg" | cut -d' ' -f1) \
+            && echo "SAVE UNCHANGED" \
+            || { echo "SAVE CHANGED!"; cat "$SAVE_DIR/save.cfg"; exit 1; }
+          grep -q "update ok" /tmp/install/.mns-update.log
+          echo "E2E REAL UPDATE: PASS ($OLD_EXE_SHA -> $NOW_SHA, save intact)"

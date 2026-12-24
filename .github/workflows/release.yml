@@ -1,0 +1,253 @@
+name: Release
+
+# Test on every push/PR. Publishing: push a version tag (v1.0.1) and this
+# workflow tests, builds Windows + Linux, and creates the GitHub Release
+# with both zips and SHA256SUMS.txt (see RELEASING.md).
+# Manual runs (Actions > Release > Run workflow) build artifacts only.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.5.1"
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot 4.5.1 (editor)
+        run: |
+          set -e
+          curl -L --fail -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          mkdir -p "$RUNNER_TEMP/godot"
+          unzip -q /tmp/godot.zip -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          ln -sf "$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          godot --version
+
+      - name: Import the project
+        run: timeout 600 godot --headless --path game --import
+
+      - name: Single-player tests in tools/
+        run: |
+          set +e
+          mkdir -p /tmp/tests previews
+          FAILED=0
+          for t in big_test counters extras night6 office_test; do
+            echo "===== $t ====="
+            cp "tools/$t.gd" /tmp/tests/
+            timeout 900 godot --headless --path game -s "/tmp/tests/$t.gd" > "/tmp/test-$t.log" 2>&1
+            rc=$?
+            cat "/tmp/test-$t.log"
+            if [ $rc -ne 0 ]; then echo "$t exited $rc"; FAILED=1; fi
+            if grep -q "^FAIL" "/tmp/test-$t.log"; then echo "$t has FAIL lines"; FAILED=1; fi
+            if grep -Eq "failures: [1-9]" "/tmp/test-$t.log"; then echo "$t reports failures"; FAILED=1; fi
+          done
+          exit $FAILED
+
+      - name: Steam room-code test (2 copies, fake Steam)
+        run: |
+          set +e
+          cp tools/steam_test.gd /tmp/tests/
+          rm -f /tmp/fake_lobby
+          ROLE=host timeout 300 godot --headless --path game -s /tmp/tests/steam_test.gd > /tmp/test-steam-host.log 2>&1 &
+          host_pid=$!
+          ROLE=join timeout 300 godot --headless --path game -s /tmp/tests/steam_test.gd > /tmp/test-steam-join.log 2>&1 &
+          join_pid=$!
+          wait $host_pid; host_rc=$?
+          wait $join_pid; join_rc=$?
+          echo "--- host ---"; cat /tmp/test-steam-host.log
+          echo "--- join ---"; cat /tmp/test-steam-join.log
+          [ $host_rc -eq 0 ] && [ $join_rc -eq 0 ] \
+            && grep -q "HOST friend connected true" /tmp/test-steam-host.log \
+            && grep -q "JOIN in night true" /tmp/test-steam-join.log
+
+      - name: Co-op test, 4 players (tools/coop4.gd)
+        run: |
+          set +e
+          cp tools/coop4.gd /tmp/tests/
+          rm -f /tmp/c4_*
+          pids=""
+          for role in host 1 2 3; do
+            ROLE=$role timeout 600 godot --headless --path game -s /tmp/tests/coop4.gd > "/tmp/test-c4-$role.log" 2>&1 &
+            pids="$pids $!"
+          done
+          FAILED=0
+          for pid in $pids; do wait $pid || FAILED=1; done
+          for f in /tmp/test-c4-*.log; do echo "--- $f ---"; cat "$f"; done
+          if grep -q "^FAIL" /tmp/test-c4-*.log; then FAILED=1; fi
+          exit $FAILED
+
+      - name: Co-op test, night 6 with friend (tools/coop6.gd)
+        run: |
+          set +e
+          cp tools/coop6.gd /tmp/tests/
+          rm -f /tmp/c6_*
+          ROLE=host timeout 600 godot --headless --path game -s /tmp/tests/coop6.gd > /tmp/test-c6-host.log 2>&1 &
+          host_pid=$!
+          ROLE=friend timeout 600 godot --headless --path game -s /tmp/tests/coop6.gd > /tmp/test-c6-friend.log 2>&1 &
+          friend_pid=$!
+          wait $host_pid; host_rc=$?
+          wait $friend_pid; friend_rc=$?
+          echo "--- host ---"; cat /tmp/test-c6-host.log
+          echo "--- friend ---"; cat /tmp/test-c6-friend.log
+          FAILED=0
+          [ $host_rc -ne 0 ] || [ $friend_rc -ne 0 ] && FAILED=1
+          grep -q "^FAIL" /tmp/test-c6-host.log && FAILED=1
+          grep -q "^FAIL" /tmp/test-c6-friend.log && FAILED=1
+          exit $FAILED
+
+      - name: Updater test - good download swaps files after exit
+        run: |
+          set +e
+          cp tools/update_test.gd /tmp/tests/
+          rm -rf /tmp/mns-rel-good /tmp/mns-install-good
+          python3 tools/fake_release_server.py --prepare /tmp/mns-rel-good --port 8917 > /tmp/fake-good.log 2>&1 &
+          server_pid=$!
+          sleep 2
+          curl -fs http://127.0.0.1:8917/latest > /dev/null || { cat /tmp/fake-good.log; exit 1; }
+          UPDATE_TEST_MODE=good UPDATE_TEST_PORT=8917 UPDATE_TEST_INSTALL=/tmp/mns-install-good UPDATE_TEST_RESULT=/tmp/mns-result-good.txt \
+            timeout 300 godot --headless --path game -s /tmp/tests/update_test.gd > /tmp/test-update-good.log 2>&1
+          rc=$?
+          kill $server_pid 2>/dev/null
+          cat /tmp/test-update-good.log
+          cat /tmp/mns-result-good.txt 2>/dev/null
+          # The godot process has exited, so its detached helper should now
+          # have swapped the dummy install. Give it a moment, then verify.
+          sleep 6
+          echo "--- install after helper ---"
+          ls -la /tmp/mns-install-good
+          test $rc -eq 0 \
+            && grep -q "NEW EXE 99" /tmp/mns-install-good/MimicNightShift.x86_64 \
+            && grep -q "NEW DOCS" /tmp/mns-install-good/HOW_TO_RUN.txt \
+            && grep -q "KEEP ME" /tmp/mns-install-good/keep.txt \
+            && test ! -e /tmp/mns-install-good/update.sh \
+            && test ! -e /tmp/mns-install-good/.mns-update-staging
+
+      - name: Updater test - corrupt checksum is rejected
+        run: |
+          set +e
+          rm -rf /tmp/mns-rel-bad /tmp/mns-install-bad
+          python3 tools/fake_release_server.py --prepare /tmp/mns-rel-bad --port 8918 --bad > /tmp/fake-bad.log 2>&1 &
+          server_pid=$!
+          sleep 2
+          curl -fs http://127.0.0.1:8918/latest > /dev/null || { cat /tmp/fake-bad.log; exit 1; }
+          UPDATE_TEST_MODE=corrupt UPDATE_TEST_PORT=8918 UPDATE_TEST_INSTALL=/tmp/mns-install-bad UPDATE_TEST_RESULT=/tmp/mns-result-bad.txt \
+            timeout 300 godot --headless --path game -s /tmp/tests/update_test.gd > /tmp/test-update-bad.log 2>&1
+          rc=$?
+          kill $server_pid 2>/dev/null
+          cat /tmp/test-update-bad.log
+          cat /tmp/mns-result-bad.txt 2>/dev/null
+          test $rc -eq 0 \
+            && grep -q "OLD EXE" /tmp/mns-install-bad/MimicNightShift.x86_64 \
+            && test ! -e /tmp/mns-install-bad/.mns-update-staging
+
+      - name: Screenshot/generator tools (informational, non-gating)
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/tests previews /tmp/gd
+          for t in bot bench jumpscares previews menu_hidden clerk_shot oldmenu; do
+            [ -f "tools/$t.gd" ] || continue
+            echo "===== $t (informational) ====="
+            cp "tools/$t.gd" /tmp/tests/
+            timeout 240 godot --headless --path game -s "/tmp/tests/$t.gd" > "/tmp/test-info-$t.log" 2>&1 || true
+            tail -n 15 "/tmp/test-info-$t.log" || true
+          done
+
+  release:
+    name: Build & publish release
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot editor + export templates
+        run: |
+          set -e
+          curl -L --fail -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          mkdir -p "$RUNNER_TEMP/godot"
+          unzip -q /tmp/godot.zip -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          ln -sf "$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+          curl -L --fail -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable" /tmp/tpl
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          cp -r /tmp/tpl/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+          godot --version
+
+      - name: Fetch Steam libraries (not committed - see script)
+        run: ./tools/fetch_steam_libs.sh
+
+      - name: Import + export Windows and Linux
+        run: |
+          set -e
+          timeout 600 godot --headless --path game --import
+          mkdir -p build/windows build/linux dist/windows dist/linux
+          godot --headless --path game --export-release "Windows" "$GITHUB_WORKSPACE/build/windows/MimicNightShift.exe"
+          godot --headless --path game --export-release "Linux" "$GITHUB_WORKSPACE/build/linux/MimicNightShift.x86_64"
+          ls -lh build/windows build/linux
+
+      - name: Assemble release zips + checksums
+        run: |
+          set -e
+          TAG="${GITHUB_REF_NAME}"
+          case "$TAG" in v*) ;; *) TAG="v0.0.0-dev" ;; esac
+          cp build/windows/MimicNightShift.exe dist/windows/
+          cp game/addons/godotsteam/win64/libgodotsteam.windows.template_release.x86_64.dll dist/windows/
+          cp game/addons/godotsteam/win64/steam_api64.dll dist/windows/
+          cp build/linux/MimicNightShift.x86_64 dist/linux/
+          cp game/addons/godotsteam/linux64/libgodotsteam.linux.template_release.x86_64.so dist/linux/
+          cp game/addons/godotsteam/linux64/libsteam_api.so dist/linux/
+          cp tools/play.sh dist/linux/play.sh
+          chmod +x dist/linux/play.sh dist/linux/MimicNightShift.x86_64
+          for d in dist/windows dist/linux; do
+            cp HOW_TO_RUN.txt "$d/"
+            cp LICENSE "$d/"
+            cp game/addons/godotsteam/license.md "$d/GodotSteam-LICENSE.txt"
+          done
+          (cd dist/windows && zip -q -r "../MimicNightShift-${TAG}-Windows.zip" .)
+          (cd dist/linux && zip -q -r "../MimicNightShift-${TAG}-Linux.zip" .)
+          (cd dist && sha256sum MimicNightShift-*.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mimic-night-shift-${{ github.ref_name }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "Mimic: Night Shift ${{ github.ref_name }}"
+          body: |
+            **Mimic: Night Shift ${{ github.ref_name }}**
+
+            - Windows (also runs on Linux/Steam Deck through Proton): `MimicNightShift-${{ github.ref_name }}-Windows.zip`
+            - Linux (native): `MimicNightShift-${{ github.ref_name }}-Linux.zip` — unzip, then `./play.sh`
+            - Verify any download with `SHA256SUMS.txt` in this release.
+
+            Full install, controls and co-op notes are in `HOW_TO_RUN.txt` inside each zip.
+            Everyone playing co-op needs the same version. Game updates from v1.0.0 onwards
+            offer themselves in the main menu; saves are never touched by an update.
+          files: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          fail_on_unmatched_files: true
