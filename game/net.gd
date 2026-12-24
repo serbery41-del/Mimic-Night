@@ -28,6 +28,7 @@ var clock := 0.0
 var nodes := {}               # friend: id -> node
 var goals := {}               # friend: id -> where it should be
 var last_tool := ""
+var sync_rust = null   # Rust MimicSync extension instance, if it loaded
 var last_held: Array = []
 var heart := 0.0
 var walk_noise := 0.0
@@ -293,6 +294,10 @@ func collect(node: Node, parent_id: int, out: Array) -> void:
 func same_state(a: Array, b: Array) -> bool:
 	if a[1] != b[1]:
 		return false
+	if sync_rust == null and ClassDB.class_exists("MimicSync"):
+		sync_rust = ClassDB.instantiate("MimicSync")
+	if sync_rust != null:
+		return sync_rust.tf_same(a[0], b[0])
 	var ta: Transform3D = a[0]
 	var tb: Transform3D = b[0]
 	if ta.origin.distance_squared_to(tb.origin) > 0.000004:
@@ -509,6 +514,8 @@ var send_clock := 0.0
 # runs every physics frame on the friend's computer
 func puppet_tick(g, delta: float) -> void:
 	var me = g.player
+	if me.frozen and ui.panel_kind == "" and not g.cutscene and not g.scaring:
+		me.frozen = false
 	for id in goals.keys():
 		var n = nodes.get(id)
 		if not is_instance_valid(n) or n.transform.is_equal_approx(goals[id]):
