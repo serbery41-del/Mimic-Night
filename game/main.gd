@@ -290,6 +290,9 @@ func hud(tasks: String, clock: String, health: int, strikes: int, money: int, st
 		noise_label.text = ""
 
 func noise(level: float) -> void:
+	if level < 0.06:
+		noise_label.text = ""
+		return
 	var n := int(clampf(level, 0.0, 1.0) * 16.0)
 	noise_label.text = "NOISE  " + "▮".repeat(n) + "▯".repeat(16 - n) + ("   IT HEARS YOU" if level > 0.34 else "")
 	noise_label.add_theme_color_override("font_color", Color8(255, 80, 80) if level > 0.34 else PAPER)
@@ -897,7 +900,7 @@ func close_panels() -> void:
 	if panel:
 		panel.queue_free()
 		panel = null
-	if panel_kind != "" and game and game.player and not game.over and not game.scaring:
+	if panel_kind != "" and game and game.player and not game.cutscene:
 		game.player.frozen = false
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	panel_kind = ""

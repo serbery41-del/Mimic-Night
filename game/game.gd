@@ -454,7 +454,16 @@ func setup_props() -> void:
 		ui.hint("Flare gun reloaded.", 2.0))
 
 # someone you haven't met yet (the first five live down the road)
+var elsie_done := false
+
 func next_person() -> int:
+	if night == 3 and not elsie_done:
+		elsie_done = true
+		var her = People.find("Elsie Munro")
+		if her:
+			ui.settings.seen.append(her.id)
+			ui.save()
+			return her.id
 	var seen: Array = ui.settings.seen
 	var pool: Array = range(5, People.all().size()).filter(func(i): return not seen.has(i))
 	if pool.is_empty():
@@ -705,11 +714,11 @@ func finish_sale(c: Dictionary, line: String, happy: bool) -> void:
 	handled += 1
 	var tip := 0
 	if happy:
-		tip = {"chill": rng.randi_range(2, 6), "hurry": rng.randi_range(6, 12), "grumpy": 0, "generous": rng.randi_range(8, 16)}[c.get("mood", "chill")]
+		tip = {"chill": rng.randi_range(2, 6), "hurry": rng.randi_range(6, 12), "grumpy": rng.randi_range(1, 3), "generous": rng.randi_range(8, 16)}[c.get("mood", "chill")]
 		if events and (events.rule == "tips" or events.rush > 0):
 			tip *= 2
 		if c.get("patience", 0.0) < cfg.patience * 0.25:
-			tip = 0
+			tip = maxi(1, tip / 2)
 		money += tip
 	Lib.play(self, "register" if happy else "error")
 	ui.hint(line + ("  (+$%d tip)" % tip if tip > 0 else ""), 4.0)

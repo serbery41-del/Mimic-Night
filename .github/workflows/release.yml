@@ -154,6 +154,7 @@ jobs:
 
       - name: Screenshot/generator tools (informational, non-gating)
         continue-on-error: true
+        timeout-minutes: 8
         run: |
           mkdir -p /tmp/tests previews /tmp/gd
           for t in bot bench jumpscares previews menu_hidden clerk_shot oldmenu; do
