@@ -1,0 +1,11 @@
+[package]
+name = "mimic_sync"
+version = "1.0.3"
+edition = "2021"
+
+[lib]
+name = "mimic_sync"
+crate-type = ["cdylib"]
+
+[dependencies]
+godot = { version = "0.3" }

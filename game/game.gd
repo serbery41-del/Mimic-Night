@@ -1129,6 +1129,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if over or cutscene:
 		return
+	if player.frozen and ui.panel_kind == "" and not scaring:
+		player.frozen = false
 	update_flare(delta)
 	if haunt:
 		haunt.update(delta)
@@ -1339,7 +1341,11 @@ func toggle_torch() -> void:
 		Monsters.blink(self)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if over or player.frozen:
+	if over:
+		return
+	if player.frozen and ui.panel_kind == "" and not cutscene and not scaring:
+		player.frozen = false   # a freeze with nothing causing it must never stick
+	if player.frozen:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode

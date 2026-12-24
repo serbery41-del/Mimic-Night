@@ -220,6 +220,21 @@ jobs:
       - name: Fetch Steam libraries (not committed - see script)
         run: ./tools/fetch_steam_libs.sh
 
+      - name: Build Rust sync extension (optional; game falls back without it)
+        continue-on-error: true
+        run: |
+          set -e
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          . "$HOME/.cargo/env"
+          mkdir -p game/rust
+          cargo build --release --manifest-path rust/mimic_sync/Cargo.toml
+          cp rust/mimic_sync/target/release/libmimic_sync.so game/rust/
+          rustup target add x86_64-pc-windows-gnu
+          sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64
+          cargo build --release --manifest-path rust/mimic_sync/Cargo.toml --target x86_64-pc-windows-gnu
+          cp rust/mimic_sync/target/x86_64-pc-windows-gnu/release/mimic_sync.dll game/rust/
+          ls -lh game/rust/
+
       - name: Import + export Windows and Linux
         run: |
           set -e
@@ -251,6 +266,18 @@ jobs:
           (cd dist/linux && zip -q -r "../MimicNightShift-${TAG}-Linux.zip" .)
           (cd dist && sha256sum MimicNightShift-*.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
           ls -lh dist/
+
+      - name: Push zips to build-artifacts branch (Drive pickup)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b build-artifacts
+          mkdir -p zips && cp dist/MimicNightShift-*.zip zips/
+          git add zips
+          git commit -m "Built game zips"
+          git push -f origin build-artifacts
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
